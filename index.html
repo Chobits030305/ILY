@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Love Heart ❤️</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background: #000000;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="love"></canvas>
+
+  <!-- Archivo de audio oculto (asegúrate de subir cancion.mp3 junto a index.html) -->
+  <audio id="bg-music" src="cancion.mp3" autoplay loop preload="auto" playsinline></audio>
+
+  <script>
+    const canvas = document.getElementById("love");
+    const ctx = canvas.getContext("2d");
+    const music = document.getElementById("bg-music");
+
+    const PHRASES = [
+      "I love you", "Seni seviyorum", "Te amo", "Je t'aime",
+      "Ich liebe dich", "Ti amo", "Eu te amo", "Я тебя люблю",
+      "사랑해", "愛してる", "我爱你", "मैं तुमसे प्यार करता हूँ",
+      "Σ' αγαπώ", "Ik hou van jou", "Jag älskar dig", "Kocham cię",
+      "ฉันรักเธอ", "Anh yêu em", "Aku cinta kamu", "Я тебе кохаю"
+    ];
+
+    const WORD_COLOR = "#ff4526";
+    const GLOW_COLOR = "#ff2200";
+
+    function createRng(seed) {
+      let s = seed;
+      return function () {
+        s = (s * 1664525 + 1013904223) % 4294967296;
+        return s / 4294967296;
+      };
+    }
+
+    function heartPoint(t) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y = (
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+      );
+      return { x: x, y: -y };
+    }
+
+    const HEART_POLY = [];
+    for (let i = 0; i < 360; i++) {
+      const t = (i / 360) * Math.PI * 2;
+      HEART_POLY.push(heartPoint(t));
+    }
+
+    function isInsideHeart(x, y) {
+      let inside = false;
+      for (let i = 0, j = HEART_POLY.length - 1; i < HEART_POLY.length; j = i++) {
+        const xi = HEART_POLY[i].x, yi = HEART_POLY[i].y;
+        const xj = HEART_POLY[j].x, yj = HEART_POLY[j].y;
+        const intersect = ((yi > y) !== (yj > y)) &&
+          (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function distanceToBorder(x, y) {
+      let minDist = Infinity;
+      for (let i = 0; i < HEART_POLY.length; i += 2) {
+        const dx = x - HEART_POLY[i].x;
+        const dy = y - HEART_POLY[i].y;
+        const d = dx * dx + dy * dy;
+        if (d < minDist) minDist = d;
+      }
+      return Math.sqrt(minDist);
+    }
+
+    let placedWords = [];
+    let animFrame;
+    let startTime = null;
+
+    function buildLayout() {
+      placedWords = [];
+      const rng = createRng(11);
+
+      const measureCanvas = document.createElement("canvas");
+      const mCtx = measureCanvas.getContext("2d");
+
+      const centerPhrase = "Te amo";
+      const centerFontSize = 1.15;
+      mCtx.font = `bold ${centerFontSize * 20}px Arial, sans-serif`;
+      const centerW = mCtx.measureText(centerPhrase).width / 20;
+      const centerY = 1.6;
+
+      const rowStep = 1.18;
+      for (let y = -12.6; y <= 16.8; y += rowStep) {
+        if (Math.abs(y - centerY) < rowStep * 0.55) {
+          placedWords.push({
+            x: 0,
+            y: y,
+            text: centerPhrase,
+            fontSize: centerFontSize,
+            borderDist: 999,
+            randJitter: 0,
+            isCenter: true
+          });
+
+          let rx = centerW / 2 + 0.55;
+          while (rx < 16.5) {
+            let phrase = PHRASES[Math.floor(rng() * PHRASES.length)];
+            if (phrase === "Te amo") phrase = "I love you";
+            const fontSize = rng() > 0.6 ? 0.78 : 0.62;
+            mCtx.font = `bold ${fontSize * 20}px Arial, sans-serif`;
+            const wordW = mCtx.measureText(phrase).width / 20;
+
+            if (isInsideHeart(rx + wordW - 0.15, y)) {
+              placedWords.push({
+                x: rx + wordW / 2,
+                y: y,
+                text: phrase,
+                fontSize: fontSize,
+                borderDist: distanceToBorder(rx + wordW, y),
+                randJitter: rng() * 0.25,
+                isCenter: false
+              });
+              rx += wordW + 0.42;
+            } else {
+              break;
+            }
+          }
+
+          let lx = -centerW / 2 - 0.55;
+          while (lx > -16.5) {
+            let phrase = PHRASES[Math.floor(rng() * PHRASES.length)];
+            if (phrase === "Te amo") phrase = "Je t'aime";
+            const fontSize = rng() > 0.6 ? 0.78 : 0.62;
+            mCtx.font = `bold ${fontSize * 20}px Arial, sans-serif`;
+            const wordW = mCtx.measureText(phrase).width / 20;
+
+            if (isInsideHeart(lx - wordW + 0.15, y)) {
+              placedWords.push({
+                x: lx - wordW / 2,
+                y: y,
+                text: phrase,
+                fontSize: fontSize,
+                borderDist: distanceToBorder(lx - wordW, y),
+                randJitter: rng() * 0.25,
+                isCenter: false
+              });
+              lx -= wordW + 0.42;
+            } else {
+              break;
+            }
+          }
+          continue;
+        }
+
+        let x = -16.5;
+        while (x < 16.5) {
+          let phrase = PHRASES[Math.floor(rng() * PHRASES.length)];
+          if (phrase === "Te amo" && Math.abs(y - centerY) < 2.6) {
+            phrase = PHRASES[(Math.floor(rng() * (PHRASES.length - 1)) + 3) % PHRASES.length];
+          }
+
+          const sizeRoll = rng();
+          let fontSize = 0.68;
+          if (sizeRoll > 0.72) fontSize = 0.85;
+          else if (sizeRoll < 0.28) fontSize = 0.54;
+
+          mCtx.font = `bold ${fontSize * 20}px Arial, sans-serif`;
+          const wordW = mCtx.measureText(phrase).width / 20;
+          const halfW = wordW / 2;
+          const centerX = x + halfW;
+
+          if (
+            isInsideHeart(x + 0.15, y) &&
+            isInsideHeart(centerX, y) &&
+            isInsideHeart(x + wordW - 0.15, y)
+          ) {
+            const borderDist = Math.min(
+              distanceToBorder(x, y),
+              distanceToBorder(centerX, y),
+              distanceToBorder(x + wordW, y)
+            );
+
+            placedWords.push({
+              x: centerX,
+              y: y,
+              text: phrase,
+              fontSize: fontSize,
+              borderDist: borderDist,
+              randJitter: rng() * 0.35,
+              isCenter: false
+            });
+
+            x += wordW + 0.42;
+          } else {
+            x += 0.25;
+          }
+        }
+      }
+
+      placedWords.sort((a, b) => (a.borderDist + a.randJitter) - (b.borderDist + b.randJitter));
+
+      const intervalMs = 52;
+      placedWords.forEach((item, index) => {
+        item.spawnTime = index * intervalMs;
+      });
+    }
+
+    function setupCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function render(timestamp) {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const sc = Math.min(w / 35, h / 34);
+      const cx = w / 2;
+      const cy = h / 2 - sc * 1.8;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = WORD_COLOR;
+      ctx.shadowColor = GLOW_COLOR;
+
+      const fadeDuration = 550;
+
+      for (let i = 0; i < placedWords.length; i++) {
+        const item = placedWords[i];
+        const age = elapsed - item.spawnTime;
+
+        if (age <= 0) break;
+
+        const rawProgress = Math.min(age / fadeDuration, 1);
+        const ease = 1 - Math.pow(1 - rawProgress, 3);
+        const entryScale = 0.88 + 0.12 * ease;
+
+        ctx.save();
+        ctx.translate(item.x * sc, item.y * sc);
+        ctx.scale(entryScale, entryScale);
+        ctx.globalAlpha = ease;
+        ctx.shadowBlur = item.isCenter ? 12 : 7;
+        ctx.font = `bold ${Math.max(7, item.fontSize * sc)}px Arial, sans-serif`;
+        ctx.fillText(item.text, 0, 0);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      animFrame = requestAnimationFrame(render);
+    }
+
+    function init() {
+      cancelAnimationFrame(animFrame);
+      startTime = null;
+      setupCanvas();
+      buildLayout();
+      animFrame = requestAnimationFrame(render);
+    }
+
+    function startMusic() {
+      if (music.paused) {
+        music.play().catch(() => {});
+      }
+    }
+
+    // Intenta reproducir automáticamente al cargar la página
+    window.addEventListener("load", startMusic);
+    startMusic();
+
+    // Si el celular bloqueó el autoplay, suena en cuanto toque cualquier parte de la pantalla
+    document.addEventListener("touchstart", startMusic, { passive: true });
+    document.addEventListener("click", () => {
+      startMusic();
+      init();
+    });
+
+    init();
+    window.addEventListener("resize", setupCanvas);
+  </script>
+</body>
+</html>
